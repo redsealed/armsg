@@ -7,7 +7,6 @@ export default function View() {
   const router = useRouter();
   const [status, setStatus] = useState("loading");
   const [videoUrl, setVideoUrl] = useState(null);
-  const [arReady, setArReady] = useState(false);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -25,179 +24,169 @@ export default function View() {
     }
   }
 
-  function startAR() {
-  setStatus("ar");
-  setTimeout(() => setArReady(true), 500);
-}
-
-  if (status === "loading") return <LoadingScreen text="Loading your message..." />;
-  if (status === "notfound") return <LoadingScreen text="Message not found." />;
-  if (status === "error") return <LoadingScreen text="Something went wrong." />;
+  if (status === "loading") return <Screen><p style={{color:"#666"}}>Loading your message...</p></Screen>;
+  if (status === "notfound") return <Screen><p style={{color:"#666"}}>Message not found.</p></Screen>;
 
   if (status === "ready") {
     return (
-      <div style={styles.container}>
-        <Head>
-          <title>You have an AR message!</title>
-          <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
-        </Head>
-        <div style={styles.envelope}>📩</div>
-        <div style={styles.title}>You have an AR message!</div>
-        <div style={styles.subtitle}>
-          Someone recorded a video message just for you. Point your phone at any
-          flat surface and they'll appear right there in your room.
+      <Screen>
+        <Head><title>You have an AR message!</title></Head>
+        <div style={{fontSize:48,marginBottom:8}}>📩</div>
+        <div style={{fontFamily:"'Syne',sans-serif",fontSize:26,fontWeight:700,textAlign:"center",marginBottom:8}}>You have an AR message!</div>
+        <div style={{fontSize:14,color:"#666",textAlign:"center",lineHeight:1.7,maxWidth:300,marginBottom:24}}>
+          Tap below to see your message. Point your phone at the floor and the person will appear in your space!
         </div>
-        <div style={styles.steps}>
-          <Step n="1" text="Find a flat surface (floor or table)" />
-          <Step n="2" text="Allow camera access when asked" />
-          <Step n="3" text="Point phone at the surface" />
-          <Step n="4" text="See them appear in your space!" />
-        </div>
-        <button style={styles.openBtn} onClick={startAR}>
-          Open in AR
+        {[
+          ["1","Allow camera access"],
+          ["2","Point phone at floor or wall"],
+          ["3","Watch them appear!"],
+        ].map(([n,t]) => (
+          <div key={n} style={{display:"flex",alignItems:"center",gap:14,background:"#14141f",border:"0.5px solid #2a2a3a",borderRadius:14,padding:"14px 16px",width:"100%",maxWidth:340,marginBottom:8}}>
+            <div style={{width:28,height:28,borderRadius:"50%",background:"rgba(90,255,160,0.12)",border:"1px solid rgba(90,255,160,0.3)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,color:"#5affa0",flexShrink:0}}>{n}</div>
+            <div style={{fontSize:14,color:"#bbb"}}>{t}</div>
+          </div>
+        ))}
+        <button
+          style={{width:"100%",maxWidth:340,padding:18,background:"#5affa0",color:"#0a1a0f",border:"none",borderRadius:18,fontFamily:"'Syne',sans-serif",fontSize:17,fontWeight:700,cursor:"pointer",marginTop:16}}
+          onClick={() => setStatus("ar")}
+        >
+          Open AR message →
         </button>
-        <div style={styles.tip}>Works best in Chrome on Android or Safari on iPhone</div>
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{0%,100%{transform:scale(1);opacity:0.6}50%{transform:scale(1.1);opacity:1}}`}</style>
-      </div>
+        <div style={{fontSize:12,color:"#444",marginTop:12}}>Works best in Chrome or Safari</div>
+      </Screen>
     );
   }
 
   if (status === "ar") {
-    return (
-      <div style={styles.arContainer}>
-        <Head>
-          <title>AR Message</title>
-          <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
-        </Head>
-        <div style={styles.arViewport}>
-          <ARScene videoUrl={videoUrl} ready={arReady} />
-        </div>
-        <div style={styles.arCornerTL} />
-        <div style={styles.arCornerTR} />
-        <div style={styles.arCornerBL} />
-        <div style={styles.arCornerBR} />
-        <div style={styles.arStatusBar}>
-          {arReady ? "AR active · Message playing" : "Scanning surface..."}
-        </div>
-        <div style={styles.arBottomBar}>
-          <button style={styles.closeARBtn} onClick={() => setStatus("ready")}>
-            Close AR
-          </button>
-        </div>
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{0%,100%{transform:scale(1);opacity:0.6}50%{transform:scale(1.1);opacity:1}}`}</style>
-      </div>
-    );
+    return <ARView videoUrl={videoUrl} onClose={() => setStatus("ready")} />;
   }
 }
 
-function ARScene({ videoUrl, ready }) {
-  const mountRef = useRef(null);
-  const videoElRef = useRef(null);
+function ARView({ videoUrl, onClose }) {
+  const cameraRef = useRef(null);
+  const videoRef = useRef(null);
+  const [camReady, setCamReady] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!ready || !videoUrl || !mountRef.current) return;
-    let renderer, animId;
-
-    async function init() {
-      const THREE = (await import("three")).default || (await import("three"));
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(window.devicePixelRatio);
-      mountRef.current.appendChild(renderer.domElement);
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-
-      const video = document.createElement("video");
-      video.src = videoUrl;
-      video.crossOrigin = "anonymous";
-      video.loop = true;
-      video.playsInline = true;
-      video.autoplay = true;
-        video.muted = true;
-        video.play().catch(() => {
-        document.addEventListener("touchstart", () => video.play(), { once: true });
-        });
-      videoElRef.current = video;
-
-      const videoTexture = new THREE.VideoTexture(video);
-      const geometry = new THREE.PlaneGeometry(1.2, 1.8);
-      const material = new THREE.MeshBasicMaterial({ map: videoTexture, side: THREE.DoubleSide });
-      const plane = new THREE.Mesh(geometry, material);
-      plane.position.set(0, 0, -3);
-      scene.add(plane);
-      scene.add(new THREE.AmbientLight(0xffffff, 1));
-
-      function animate() {
-        animId = requestAnimationFrame(animate);
-        videoTexture.needsUpdate = true;
-        renderer.render(scene, camera);
-      }
-      animate();
-    }
-
-    init();
-
+    startCamera();
     return () => {
-      cancelAnimationFrame(animId);
-      if (videoElRef.current) videoElRef.current.pause();
-      if (renderer) renderer.dispose();
+      if (cameraRef.current) {
+        cameraRef.current.getTracks().forEach(t => t.stop());
+      }
     };
-  }, [ready, videoUrl]);
+  }, []);
+
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      cameraRef.current = stream;
+      setCamReady(true);
+    } catch (err) {
+      setError("Camera access denied. Please allow camera and try again.");
+    }
+  }
 
   return (
-    <div ref={mountRef} style={{ width: "100%", height: "100%", position: "relative" }}>
-      {!ready && (
-        <div style={styles.scanOverlay}>
-          <div style={styles.scanText}>Scanning for surface...</div>
-          <div style={styles.scanRing} />
+    <div style={{width:"100vw",height:"100vh",position:"relative",background:"#000",overflow:"hidden"}}>
+      <Head>
+        <title>AR Message</title>
+        <style>{`@keyframes pulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.05)}}`}</style>
+      </Head>
+
+      {/* Camera background */}
+      {camReady && (
+        <video
+          autoPlay
+          playsInline
+          muted
+          ref={el => { if (el && cameraRef.current) el.srcObject = cameraRef.current; }}
+          style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}}
+        />
+      )}
+
+      {/* Dark overlay */}
+      <div style={{position:"absolute",inset:0,background:"rgba(0,0,0,0.35)"}} />
+
+      {/* AR corner markers */}
+      {["tl","tr","bl","br"].map(c => (
+        <div key={c} style={{
+          position:"absolute",
+          top: c.startsWith("t") ? 20 : undefined,
+          bottom: c.startsWith("b") ? 70 : undefined,
+          left: c.endsWith("l") ? 20 : undefined,
+          right: c.endsWith("r") ? 20 : undefined,
+          width:24, height:24,
+          borderTop: c.startsWith("t") ? "2px solid rgba(90,255,160,0.7)" : undefined,
+          borderBottom: c.startsWith("b") ? "2px solid rgba(90,255,160,0.7)" : undefined,
+          borderLeft: c.endsWith("l") ? "2px solid rgba(90,255,160,0.7)" : undefined,
+          borderRight: c.endsWith("r") ? "2px solid rgba(90,255,160,0.7)" : undefined,
+        }} />
+      ))}
+
+      {/* Status bar */}
+      <div style={{position:"absolute",top:16,left:"50%",transform:"translateX(-50%)",background:"rgba(0,0,0,0.7)",border:"0.5px solid rgba(90,255,160,0.3)",borderRadius:20,padding:"6px 16px",fontSize:12,color:"#5affa0",whiteSpace:"nowrap"}}>
+        {error ? "Camera unavailable" : camReady ? "AR active · Message playing" : "Starting camera..."}
+      </div>
+
+      {/* Message video — floating in center */}
+      <video
+        ref={videoRef}
+        src={videoUrl}
+        autoPlay
+        playsInline
+        loop
+        controls={false}
+        onCanPlay={() => setVideoReady(true)}
+        onClick={e => { e.target.paused ? e.target.play() : null; }}
+        style={{
+          position:"absolute",
+          top:"50%",
+          left:"50%",
+          transform:"translate(-50%,-50%)",
+          width:"55%",
+          maxWidth:260,
+          borderRadius:24,
+          border:"2px solid rgba(90,255,160,0.5)",
+          boxShadow:"0 0 40px rgba(90,255,160,0.2)",
+          background:"#000",
+          animation:"pulse 3s ease-in-out infinite",
+          display:"block",
+        }}
+      />
+
+      {/* Name tag */}
+      {videoReady && (
+        <div style={{position:"absolute",top:"calc(50% + 160px)",left:"50%",transform:"translateX(-50%)",background:"rgba(90,255,160,0.15)",border:"0.5px solid rgba(90,255,160,0.4)",borderRadius:20,padding:"5px 16px",fontSize:13,color:"#5affa0",whiteSpace:"nowrap",backdropFilter:"blur(4px)"}}>
+          AR message
         </div>
       )}
+
+      {error && (
+        <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",color:"#ff6666",fontSize:14,textAlign:"center",padding:20}}>{error}</div>
+      )}
+
+      {/* Close button */}
+      <div style={{position:"absolute",bottom:0,left:0,right:0,padding:"16px 20px 32px",background:"linear-gradient(transparent,rgba(0,0,0,0.8))"}}>
+        <button onClick={onClose} style={{width:"100%",padding:14,background:"rgba(255,255,255,0.1)",color:"#fff",border:"0.5px solid rgba(255,255,255,0.2)",borderRadius:16,fontSize:15,cursor:"pointer"}}>
+          Close
+        </button>
+      </div>
     </div>
   );
 }
 
-function Step({ n, text }) {
+function Screen({ children }) {
   return (
-    <div style={styles.step}>
-      <div style={styles.stepNum}>{n}</div>
-      <div style={styles.stepText}>{text}</div>
+    <div style={{minHeight:"100vh",background:"#0a0a0f",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"48px 20px",color:"#fff",fontFamily:"'DM Sans',sans-serif"}}>
+      <Head>
+        <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
+      </Head>
+      {children}
     </div>
   );
 }
-
-function LoadingScreen({ text }) {
-  return (
-    <div style={{ ...styles.container, justifyContent: "center" }}>
-      <div style={styles.spinner} />
-      <div style={{ color: "#666", fontSize: "14px", marginTop: "16px" }}>{text}</div>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-    </div>
-  );
-}
-
-const styles = {
-  container: { minHeight: "100vh", background: "#0a0a0f", display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 20px", color: "#fff", gap: "16px", fontFamily: "'DM Sans', sans-serif" },
-  envelope: { fontSize: "48px", marginBottom: "8px" },
-  title: { fontFamily: "'Syne', sans-serif", fontSize: "26px", fontWeight: 700, textAlign: "center" },
-  subtitle: { fontSize: "14px", color: "#666", textAlign: "center", lineHeight: 1.7, maxWidth: "320px" },
-  steps: { width: "100%", maxWidth: "360px", display: "flex", flexDirection: "column", gap: "10px", marginTop: "8px" },
-  step: { display: "flex", alignItems: "center", gap: "14px", background: "#14141f", border: "0.5px solid #2a2a3a", borderRadius: "14px", padding: "14px 16px" },
-  stepNum: { width: "28px", height: "28px", borderRadius: "50%", background: "rgba(90,255,160,0.12)", border: "1px solid rgba(90,255,160,0.3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px", color: "#5affa0", fontWeight: 500, flexShrink: 0 },
-  stepText: { fontSize: "14px", color: "#bbb" },
-  openBtn: { width: "100%", maxWidth: "360px", padding: "18px", background: "#5affa0", color: "#0a1a0f", border: "none", borderRadius: "18px", fontFamily: "'Syne', sans-serif", fontSize: "17px", fontWeight: 700, cursor: "pointer", marginTop: "8px" },
-  tip: { fontSize: "12px", color: "#444", textAlign: "center" },
-  arContainer: { width: "100vw", height: "100vh", background: "#000", position: "relative", overflow: "hidden" },
-  arViewport: { width: "100%", height: "100%", position: "absolute", inset: 0 },
-  arCornerTL: { position: "absolute", top: 16, left: 16, width: 20, height: 20, borderTop: "2px solid rgba(90,255,160,0.6)", borderLeft: "2px solid rgba(90,255,160,0.6)" },
-  arCornerTR: { position: "absolute", top: 16, right: 16, width: 20, height: 20, borderTop: "2px solid rgba(90,255,160,0.6)", borderRight: "2px solid rgba(90,255,160,0.6)" },
-  arCornerBL: { position: "absolute", bottom: 80, left: 16, width: 20, height: 20, borderBottom: "2px solid rgba(90,255,160,0.6)", borderLeft: "2px solid rgba(90,255,160,0.6)" },
-  arCornerBR: { position: "absolute", bottom: 80, right: 16, width: 20, height: 20, borderBottom: "2px solid rgba(90,255,160,0.6)", borderRight: "2px solid rgba(90,255,160,0.6)" },
-  arStatusBar: { position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)", background: "rgba(0,0,0,0.7)", border: "0.5px solid rgba(90,255,160,0.3)", borderRadius: "20px", padding: "6px 16px", fontSize: "12px", color: "#5affa0", whiteSpace: "nowrap" },
-  arBottomBar: { position: "absolute", bottom: 0, left: 0, right: 0, padding: "16px 20px 32px", background: "linear-gradient(transparent, rgba(0,0,0,0.8))" },
-  closeARBtn: { width: "100%", padding: "14px", background: "rgba(255,255,255,0.1)", color: "#fff", border: "0.5px solid rgba(255,255,255,0.2)", borderRadius: "16px", fontFamily: "'DM Sans', sans-serif", fontSize: "15px", cursor: "pointer" },
-  scanOverlay: { position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "20px" },
-  scanText: { color: "#5affa0", fontSize: "16px" },
-  scanRing: { width: "80px", height: "80px", borderRadius: "50%", border: "2px solid rgba(90,255,160,0.5)", animation: "pulse 1.5s infinite" },
-  spinner: { width: "40px", height: "40px", border: "3px solid #1a1a2a", borderTop: "3px solid #5affa0", borderRadius: "50%", animation: "spin 0.8s linear infinite" },
-};
