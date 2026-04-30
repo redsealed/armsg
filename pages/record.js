@@ -37,7 +37,12 @@ export default function Record() {
 
   function startRecording() {
     chunksRef.current = [];
-    const recorder = new MediaRecorder(stream);
+    const mimeType = MediaRecorder.isTypeSupported("video/mp4")
+      ? "video/mp4"
+      : MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+      ? "video/webm;codecs=vp8"
+      : "video/webm";
+    const recorder = new MediaRecorder(stream, { mimeType });
     recorder.ondataavailable = (e) => chunksRef.current.push(e.data);
     recorder.start();
     mediaRecorderRef.current = recorder;
@@ -63,13 +68,16 @@ export default function Record() {
   async function handleUpload() {
     setUploading(true);
     try {
-      const blob = new Blob(chunksRef.current, { type: "video/webm" });
+      const mimeType = chunksRef.current[0]?.type || "video/webm";
+      const ext = mimeType.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(chunksRef.current, { type: mimeType });
       const id = Math.random().toString(36).substring(2, 10);
+      const fileName = `${id}.${ext}`;
       const { error } = await supabase.storage
         .from("videos")
-        .upload(`${id}.webm`, blob, { contentType: "video/webm" });
+        .upload(fileName, blob, { contentType: mimeType });
       if (error) throw error;
-      const { data } = supabase.storage.from("videos").getPublicUrl(`${id}.webm`);
+      const { data } = supabase.storage.from("videos").getPublicUrl(fileName);
       router.push(`/share?id=${id}&url=${encodeURIComponent(data.publicUrl)}`);
     } catch (err) {
       alert("Upload failed: " + err.message);

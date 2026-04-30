@@ -14,15 +14,17 @@ export default function View() {
     if (msgId) fetchMessage(msgId);
   }, [router.isReady]);
 
-  async function fetchMessage(msgId) {
+    async function fetchMessage(msgId) {
     try {
-      const { data } = supabase.storage.from("videos").getPublicUrl(`${msgId}.webm`);
-      setVideoUrl(data.publicUrl);
-      setStatus("ready");
+        const mp4Url = supabase.storage.from("videos").getPublicUrl(`${msgId}.mp4`).data.publicUrl;
+        const webmUrl = supabase.storage.from("videos").getPublicUrl(`${msgId}.webm`).data.publicUrl;
+        const res = await fetch(mp4Url, { method: "HEAD" });
+        setVideoUrl(res.ok ? mp4Url : webmUrl);
+        setStatus("ready");
     } catch (err) {
-      setStatus("notfound");
-    }
+        setStatus("notfound");
   }
+}
 
   if (status === "loading") return <Screen><p style={{color:"#666"}}>Loading your message...</p></Screen>;
   if (status === "notfound") return <Screen><p style={{color:"#666"}}>Message not found.</p></Screen>;
