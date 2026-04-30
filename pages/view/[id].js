@@ -26,9 +26,9 @@ export default function View() {
   }
 
   function startAR() {
-    setStatus("ar");
-    setTimeout(() => setArReady(true), 2000);
-  }
+  setStatus("ar");
+  setTimeout(() => setArReady(true), 500);
+}
 
   if (status === "loading") return <LoadingScreen text="Loading your message..." />;
   if (status === "notfound") return <LoadingScreen text="Message not found." />;
@@ -114,7 +114,10 @@ function ARScene({ videoUrl, ready }) {
       video.loop = true;
       video.playsInline = true;
       video.autoplay = true;
-      video.play();
+        video.muted = true;
+        video.play().catch(() => {
+        document.addEventListener("touchstart", () => video.play(), { once: true });
+        });
       videoElRef.current = video;
 
       const videoTexture = new THREE.VideoTexture(video);
